@@ -46,13 +46,13 @@ def build_parser() -> argparse.ArgumentParser:
     init.add_argument(
         "--no-codex",
         action="store_true",
-        help="deprecated compatibility no-op through 0.2.x; use install --host codex (removal planned for 0.3)",
+        help="deprecated compatibility no-op; use install --host codex",
     )
     init.add_argument("--no-hermes", action="store_true", help="disable Hermes setup")
     init.add_argument(
         "--no-antigravity",
         action="store_true",
-        help="deprecated compatibility no-op through 0.2.x; Antigravity is unsupported (removal planned for 0.3)",
+        help="deprecated compatibility no-op",
     )
     init.add_argument(
         "--no-model-discovery",

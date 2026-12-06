@@ -102,9 +102,9 @@ Unknown legacy creation/update times stay unknown in the transient query view;
 querying does not manufacture and persist timestamps. Such old records may need
 explicit normalization before a stable external write-revision workflow.
 
-`read` keeps its `Memory | None` compatibility return type. `read_page(None)`/no
-match remains `None`; completeness-aware discovery uses the dictionary query
-APIs. MCP validates and preserves the new small envelope without forwarding
+`read` keeps its `Memory | None` compatibility return type. `read_page` returns
+`None` for a valid ID with no match; passing `None` as the ID raises `ValueError`.
+Completeness-aware discovery uses the dictionary query APIs. MCP validates and preserves the new small envelope without forwarding
 arbitrary nested controls or expanding candidate entries to bodies.
 
 ## Complete Todo enumeration and calendar
@@ -140,8 +140,8 @@ replays a source or starts a job. Reading malformed state remains an explicit
 health error; normal local factual queries report progress unknown and continue.
 
 Time-window deletion of control decisions is **not implemented**. The explicit
-`maintain-state` path now provides lossless completed-receipt compaction, documented
-in `runtime-state-retention.md`; observing this inventory still never invokes it. A terminal/cancelled
+`maintain-state` path provides lossless completed-receipt compaction; observing
+this inventory never invokes it. Run `memleaf maintain-state --help` for options. A terminal/cancelled
 row can still suppress replay, and a partial parent may be needed by cumulative
 recovery. Deleting the oldest 128 records would reopen budgets or resurrect old
 inputs. The next lifecycle change needs a coherent retention-window/tombstone
@@ -150,9 +150,10 @@ safe-to-delete. Current capacity backpressure is preserved.
 
 ## Verification boundary
 
-Deterministic tests cover 49 valid plus one bad file, duplicate IDs, inherited
+The original development suite covered 49 valid plus one bad file, duplicate IDs, inherited
 same-title tasks, invalid UTF-8, symlinks and limits, current-index independence,
 read-only progress, corrupted controls/queue, source revisions, partial results,
 selected retention versus whole-turn processing, pagination budgets and midnight
-clock continuity. Existing tests are retained. No live Flash, production Vault,
+clock continuity. That historical coverage is not evidence that the same suite is
+available or passed for every current checkout. No live Flash, production Vault,
 Windows/macOS native host, full state GC or default production switch is implied.

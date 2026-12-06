@@ -11,20 +11,14 @@ code; identical on-disk files do not prove a running process loaded them.
 
 ## Current retention integration
 
-The patch below documents the trusted external-dispatch extension. Deployed
-Hermes versions may not invoke that optional hook. Memleaf 0.2.87 therefore uses
-its native `memleaf_remember` tool for explicit retention: it binds and queues
-an intent, then retains original captured user events when the turn completes.
-The installer excludes standalone MCP `remember` from Hermes' model tool surface.
-This route does not depend on the optional external-dispatch hook; bare MCP and
-Python clients retain their existing APIs. Restart Hermes after installation.
-
-The bound native route also handles conversational corrections, completion,
-cancellation, reopening and withdrawal. A successful full-turn retention receipt
-settles automatic extraction without another model request. Partial selections
-remain separate. MCP lifecycle updates do not accept model-supplied source times;
-trusted Python callers keep their explicit metadata API. Restart Hermes after
-upgrading to load the current Provider.
+When the host exposes the deferred MCP `save_turn` tool, it uses the current
+turn's `retrieval_id` for explicit retention and lifecycle corrections. The
+optional source-binding hook requires a compatible host with the patch applied;
+tool availability alone does not establish that the hook ran. A queued
+acknowledgement precedes capture and processing of the original user events.
+The Provider advertises no native model tools; it retains the older
+`memleaf_remember` handler for previously registered clients. The installer
+excludes standalone MCP `remember` from the Hermes model tool surface.
 
 ## Boundaries
 
@@ -45,9 +39,9 @@ upgrading to load the current Provider.
   of allocating `turn * 2` positions to a variable-size turn. List order, shared
   turn ID and the declared final assistant establish the local turn boundary.
 - A trusted dispatch context binds existing MCP search/read/list_todos and
-  scope_catalog identity. `remember` additionally receives the real originating
-  turn and a repeatable operation intent. Model identity arguments are replaced
-  at that boundary; concurrent batches freeze identity before worker dispatch,
+  scope_catalog identity. The opt-in hook binds `save_turn` to the originating
+  turn’s retrieval ID and rejects standalone `remember`. Concurrent batches
+  freeze identity before worker dispatch,
   and a bare/stale Core token remains strictly rejected.
 - No duplicate tool surface is introduced. Managed models receive business-only
   guidance. MCP `read` has a transport-neutral schema; its runtime still requires

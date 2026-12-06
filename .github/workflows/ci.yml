@@ -32,6 +32,37 @@ jobs:
         run: python -m pip install --upgrade pip build "setuptools>=77"
       - name: Check source syntax
         run: python -m compileall -q src
+      - name: Check local documentation links
+        shell: python
+        run: |
+          from pathlib import Path
+          import re
+          import tempfile
+          from urllib.parse import unquote, urlsplit
+
+          def missing_links(path):
+              missing = []
+              for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                  for target in re.findall(r"\]\(([^)]+)\)", line):
+                      url = urlsplit(target)
+                      if url.scheme or url.netloc or not url.path:
+                          continue
+                      if not (path.parent / unquote(url.path)).exists():
+                          missing.append(f"{path}:{number}: {target}")
+              return missing
+
+          with tempfile.TemporaryDirectory() as directory:
+              fixture = Path(directory) / "fixture.md"
+              fixture.write_text("[ok](present.md)\n[missing](absent.md)\n", encoding="utf-8")
+              (fixture.parent / "present.md").touch()
+              assert len(missing_links(fixture)) == 1 and "absent.md" in missing_links(fixture)[0]
+              (fixture.parent / "absent.md").touch()
+              assert not missing_links(fixture)
+          documents = [Path("README.md"), Path("README.en.md"), *Path("docs").glob("*.md"),
+                       Path("integrations/hermes/README.md"), Path("src/memleaf/hermes_provider/README.md")]
+          missing = [item for path in documents for item in missing_links(path)]
+          if missing:
+              raise SystemExit("Missing local documentation links:\n" + "\n".join(missing))
       - name: Check Hermes provider copies match Core
         # The provider is installed as a self-contained plugin, so these
         # modules are vendored copies; they must never drift from Core.
@@ -48,9 +79,11 @@ jobs:
           import tarfile
           import zipfile
 
-          artifacts = sorted(Path("dist").glob("*.whl")) + sorted(Path("dist").glob("*.tar.gz"))
-          if len(artifacts) != 2:
-              raise SystemExit("expected one wheel and one source distribution")
+          wheels = list(Path("dist").glob("*.whl"))
+          sdists = list(Path("dist").glob("*.tar.gz"))
+          if len(wheels) != 1 or len(sdists) != 1:
+              raise SystemExit(f"expected one wheel and one sdist, found {len(wheels)} wheel(s) and {len(sdists)} sdist(s)")
+          artifacts = wheels + sdists
           private_dirs = {"tests", "tests_public", "__pycache__", ".git", ".codegraph", ".memleaf", ".hermes", ".venv"}
           development_files = {"acceptance.py", "query_benchmark.py", "incremental_acceptance.json"}
           for artifact in artifacts:
@@ -132,6 +165,93 @@ jobs:
 
           assert importlib.util.find_spec("memleaf.acceptance") is None
 
+          # Hidden messages and tool payloads must never be written to the inbox.
+          with tempfile.TemporaryDirectory() as directory:
+              core = memleaf.Memleaf.initialize(Path(directory))
+              core.capture('fixture', 'session', 'turn', 'user', 'visible-sentinel',
+                           tool_evidence=[{'tool_name': 'fixture', 'content': 'tool-sentinel'}])
+              core.capture('fixture', 'session', 'turn', 'assistant', 'hidden-sentinel', visible=False)
+              inbox = ''.join(path.read_text(encoding='utf-8') for path in (Path(directory) / 'inbox').rglob('*.md'))
+              assert 'visible-sentinel' in inbox and 'hidden-sentinel' not in inbox and 'tool-sentinel' not in inbox
+
+          # A body edit must invalidate the query even when file size and mtime are preserved.
+          import os
+          from memleaf.query_scan import ensure_scan_current, scan_memories
+          from memleaf.retrieval import RetrievalError
+          with tempfile.TemporaryDirectory() as directory:
+              core = memleaf.Memleaf.initialize(Path(directory))
+              record = core.create_memory(title='Synthetic query', body='original body')
+              snapshot = scan_memories(core.vault)
+              ensure_scan_current(core.vault, snapshot)
+              path = core.vault.memory_path(record.memory_id)
+              previous_time = path.stat()
+              original = path.read_bytes()
+              assert original.count(b'original body') == 1
+              path.write_bytes(original.replace(b'original body', b'modified body'))
+              os.utime(path, ns=(previous_time.st_atime_ns, previous_time.st_mtime_ns))
+              try:
+                  ensure_scan_current(core.vault, snapshot)
+              except RetrievalError as error:
+                  assert error.code == 'scan_changed'
+              else:
+                  raise AssertionError('stale query snapshot accepted after a same-size edit')
+
+          # A persisted lower ceiling still applies after an upgrade and a restart.
+          from memleaf.extraction_budget import MAX_INCREMENTAL_REQUESTS
+          from memleaf.extraction_work_state import reserve_model_request
+          from memleaf.processing_route import select_pipeline, select_remember_pipeline
+          with tempfile.TemporaryDirectory(prefix="memleaf-budget-contract-") as directory:
+              core = memleaf.Memleaf.initialize(Path(directory))
+              for route in (select_pipeline, select_remember_pipeline):
+                  assert route(core.vault.config()) == 'incremental'
+                  try:
+                      route(core.vault.config(), 'legacy')
+                  except ValueError as error:
+                      assert str(error) == 'legacy_pipeline_removed'
+                  else:
+                      raise AssertionError('removed legacy route was selected')
+              assert MAX_INCREMENTAL_REQUESTS == 5
+              for work, ceiling in [('current', MAX_INCREMENTAL_REQUESTS), ('legacy', 2)]:
+                  for ordinal in range(1, ceiling + 1):
+                      assert reserve_model_request(core.vault, work_id=work, turn_id='turn', request_limit=ceiling) == ordinal
+                  reopened = memleaf.Memleaf(Path(directory))
+                  assert reserve_model_request(reopened.vault, work_id=work, turn_id='turn',
+                                               request_limit=MAX_INCREMENTAL_REQUESTS) is None
+
+          # Interrupted explicit updates retain a version-2 journal and resume safely.
+          from unittest.mock import patch
+          from memleaf.memory_update import MemoryUpdateCommitError, pending_explicit_mutations
+          with tempfile.TemporaryDirectory() as directory:
+              core = memleaf.Memleaf.initialize(Path(directory))
+              record = core.create_memory(title='fixture', body='before')
+              revision = core.memory_revision(record.memory_id)
+              with patch('memleaf.memory_update.MemoryWriter.write_frozen_unlocked', side_effect=OSError('fixture')):
+                  try:
+                      core.update_memory(record.memory_id, expected_revision=revision, patch={'body': 'after'})
+                  except MemoryUpdateCommitError:
+                      pass
+                  else:
+                      raise AssertionError('failed write accepted')
+              journal = core.vault.state_path / 'explicit_updates' / f'{record.memory_id}.json'
+              assert json.loads(journal.read_text())['version'] == 2
+              counts, _, _ = pending_explicit_mutations(core.vault)
+              assert counts['updates'] == 1 and core.read(record.memory_id).body == 'before'
+              result = core.update_memory(record.memory_id, expected_revision=revision, patch={'body': 'after'})
+              assert result['action'] == 'UPDATE' and core.read(record.memory_id).body == 'after' and not journal.exists()
+
+          # Native installers have no preview. An accidental dispatch would write host configuration.
+          from contextlib import redirect_stdout
+          from io import StringIO
+          from unittest.mock import patch
+          from memleaf.cli import main as cli_main
+          for options in (['--host', 'hermes'], ['--host', 'codex', '--profile', 'model']):
+              with patch('memleaf.installer.install_hermes') as hermes, patch('memleaf.installer.install_codex') as codex:
+                  with redirect_stdout(StringIO()) as preview_output:
+                      status = cli_main(['install', '--dry-run', '--json', *options])
+                  assert status == 2 and json.loads(preview_output.getvalue())['stage'] == 'arguments'
+                  hermes.assert_not_called()
+                  codex.assert_not_called()
+
           # Deterministic installed-artifact check; no host/model network calls.
           def verify_host_profile(directory):
               import os
@@ -139,7 +259,8 @@ jobs:
               import threading
               import importlib.metadata
               from importlib.resources import files
-              from memleaf.host_v2_schema import PROTOCOL_VERSION, tool_definitions
+              from memleaf.host_v2_schema import (PROTOCOL_VERSION, SchemaValidationError, tool_definitions,
+                                                  validate_request, validate_schema)
 
               assert importlib.metadata.version('memleaf') == memleaf.__version__
               provider = files('memleaf').joinpath('hermes_provider', 'plugin.yaml').read_text(encoding='utf-8')
@@ -205,7 +326,17 @@ jobs:
 
               writer = Client()
               try:
-                  names = {row['name'] for row in writer.request('tools/list', {})['tools']}
+                  published = {row['name']: row for row in writer.request('tools/list', {})['tools']}
+                  names = set(published)
+                  # Clients need a constructible display schema; Core still enforces each branch.
+                  partial = {'protocol_version': PROTOCOL_VERSION, 'mode': 'new', 'request_id': 'shape-only'}
+                  validate_schema(published['prepare_memory']['inputSchema'], partial)
+                  try:
+                      validate_request('prepare_memory', partial)
+                  except SchemaValidationError:
+                      pass
+                  else:
+                      raise AssertionError('Core accepted a new work without a purpose or source')
                   assert {row['name'] for row in tool_definitions()} <= names
                   assert {'search', 'read', 'capture', 'list_todos'} <= names
                   assert not {'remember', 'process', 'save_turn'} & names
@@ -279,6 +410,8 @@ jobs:
               count = len(tools)
               assert count > 0 and len({tool["name"] for tool in tools}) == count
               assert expected_mcp_tool_count() == count
+              save_schema = next(tool['inputSchema'] for tool in tools if tool['name'] == 'save_turn')
+              assert set(save_schema['properties']) == {'retrieval_id'} and save_schema['required'] == ['retrieval_id']
               detection = Detection("hermes", True, "high", executable="hermes")
               def runner(argv, **kwargs):
                   assert argv == ["hermes", "mcp", "test", "memleaf"]
@@ -295,9 +428,11 @@ jobs:
           smoke = textwrap.dedent(smoke)
 
           dist = Path("dist")
-          artifacts = sorted(dist.glob("*.whl")) + sorted(dist.glob("*.tar.gz"))
-          if len(artifacts) != 2:
-              raise SystemExit(f"expected exactly one wheel and one sdist, got {artifacts}")
+          wheels = list(dist.glob("*.whl"))
+          sdists = list(dist.glob("*.tar.gz"))
+          if len(wheels) != 1 or len(sdists) != 1:
+              raise SystemExit(f"expected one wheel and one sdist, found {len(wheels)} wheel(s) and {len(sdists)} sdist(s)")
+          artifacts = wheels + sdists
           evidence = Path("artifact-verification")
           evidence.mkdir()
 
@@ -426,7 +561,13 @@ jobs:
           if commit.get("sha") != expected_sha:
               raise SystemExit("release_target_changed")
           release = gh_json(f"repos/{repository}/releases/tags/{tag}")
-          assets = {item.get("name"): item for item in release.get("assets", [])}
+          assets = {}
+          for item in release["assets"]:
+              name = item["name"]
+              if name in expected_paths:
+                  if name in assets:
+                      raise SystemExit(f"release_asset_duplicate:{name}")
+                  assets[name] = item
 
           def digest(data):
               return hashlib.sha256(data).hexdigest()
@@ -435,7 +576,7 @@ jobs:
               if not path.is_file() or name not in assets:
                   raise SystemExit(f"release_asset_missing:{name}")
               asset = assets[name]
-              if asset.get("state") != "uploaded" or not isinstance(asset.get("id"), int):
+              if asset.get("state") != "uploaded" or type(asset.get("id")) is not int or asset["id"] <= 0:
                   raise SystemExit(f"release_asset_incomplete:{name}")
               remote = subprocess.check_output([
                   "gh", "api", "-H", "Accept: application/octet-stream",
