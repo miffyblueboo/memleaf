@@ -14,7 +14,7 @@ The deferred MCP `save_turn` tool queues explicit retention bound to the current
 turn; the completed capture supplies the original user messages and source times.
 A queued response is not a saved memory. The installer excludes standalone MCP
 `remember` in Hermes while preserving other configured tool choices. MCP still
-supports `remember` for other clients, plus `forget` and maintenance operations.
+supports `remember` for other clients, plus `forget_memory`, `forget_about` and maintenance operations.
 This is a Soft Gate, not a guarantee that every answer has performed retrieval.
 
 The bound MCP route also handles conversational corrections, completion,
@@ -36,7 +36,7 @@ is an opt-in hook used only by hosts that apply this repository's
 The catalog installs the Hermes provider, not the separate Memleaf Core
 executable. Core allows provider writes only when the Provider build packaged
 in Core (`memleaf-mcp --provider-build`) matches these plugin files; otherwise
-capture and processing are blocked and only search and read work. Install the
+the bridge blocks writes. Read-only tools such as search and read remain available. Install the
 Core release with the same version as this plugin's `plugin.yaml`, in a
 separate environment (not in the Hermes-managed Python environment):
 
@@ -138,10 +138,9 @@ hermes memory status
 
 The status output includes the effective Vault capture policy from the
 read-only MCP `stats` result. If MCP is unavailable, the policy is shown as
-unknown rather than inferred from `config.yaml`. Capture policy fields for
-tool evidence apply to explicit MCP capture requests; the automatic Hermes
-turn path does not send tool output, email, attachment, or document bodies to
-capture or processing.
+unknown rather than inferred from `config.yaml`. Current capture policy reports tool evidence and attachments as off, including
+for explicit MCP capture; the automatic Hermes turn path also excludes hidden
+tool output, email, attachment, and document bodies.
 
 The optional provider config is `~/.hermes/memleaf.json`:
 

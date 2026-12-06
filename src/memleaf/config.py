@@ -147,9 +147,6 @@ def _normalize_legacy_config(value: Mapping[str, Any]) -> dict[str, Any]:
     if capture is not None and not isinstance(capture, Mapping):
         raise ValueError("invalid memleaf capture settings")
     if not capture_present:
-        # A persisted config without a capture section has no explicit
-        # evidence opt-out. Use the current bounded default; explicit legacy
-        # false and current metadata/off settings are preserved below.
         normalized["capture"] = {"tool_evidence_mode": "off"}
     elif isinstance(capture, Mapping):
         current = dict(capture)
@@ -165,10 +162,6 @@ def _normalize_legacy_config(value: Mapping[str, Any]) -> dict[str, Any]:
                 raise ValueError("conflicting legacy and current tool evidence settings")
             current["tool_evidence_mode"] = migrated_mode
         elif not explicit_present:
-            # A partial capture section was written by older installers before
-            # the body-retention mode existed. Keep an explicitly supplied
-            # mode (or the legacy boolean above) authoritative, while letting
-            # the current default restore normal bounded evidence capture.
             current["tool_evidence_mode"] = "off"
         normalized["capture"] = current
     llm = normalized.get("llm")

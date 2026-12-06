@@ -4,7 +4,7 @@
 
 [English](README.en.md) · [PyPI](https://pypi.org/project/memleaf/) · [GitHub](https://github.com/miffyblueboo/memleaf)
 
-> **稳定版 1.1.0** 支持 Hermes 原生接入，以及通过 host 模式接入 Codex 等 MCP 客户端。兼容范围见[稳定性约定](docs/stability.md)。
+> **稳定版 1.1.0** 支持 Hermes 原生接入，以及通过 host 模式接入 Codex 等 MCP 客户端。兼容范围与已知限制见本文末尾。
 > **Codex 可通过 `--profile host` 使用当前宿主模型完成记忆闭环，无需另配 Memleaf 模型 API Key。** 本地 Owner 仍需配置客户端身份、读写权限及来源信任；客户端主动调用工具，不代表每轮自动记忆。
 > host profile 支持独立于内容类型的 `actionable` 和结构化 `waiting_on`，每份 work 默认最多三次被接受的 submit；Memleaf 负责确定性校验、落盘与恢复。
 > 默认 `model` profile 和 Hermes 原生接入继续使用独立 Model Route，提炼与语义复核共用每份工作的最多五次模型请求。旧接口、现有记忆和默认入口保留，升级无需正式 Vault 迁移。Antigravity（反重力）当前不支持。
@@ -80,7 +80,7 @@ Hermes 使用原生 MemoryProvider 维护生命周期，并通过 MCP 获取 Sco
 
 待办 `due_date` 只表示待办动作本身明确声明的截止日；属于待办主题或预期结果的日期不会被误作截止日。项目归属由模型按语义判断，不要求项目名在证据里逐字出现。复核阶段会保留首轮已选定的更新目标，避免“状态变更”被降级成新增记忆。Markdown 仍是唯一事实源。
 
-**10 秒是自动提炼的性能目标，不是失败阈值。** HTTP 请求遵循 `llm.request_timeout`（默认 120 秒）；正常返回且通过 Core 校验的结果不会仅因超过 10 秒而丢弃。模型单次请求、有限修复和逐轮提交保留，耗时与是否完成分别统计。详见 [提炼耗时与超时](docs/extraction-latency.md)。
+**10 秒是自动提炼的性能目标，不是失败阈值。** HTTP 请求遵循 `llm.request_timeout`（默认 120 秒）；正常返回且通过 Core 校验的结果不会仅因超过 10 秒而丢弃。模型单次请求、有限修复和逐轮提交保留，耗时与是否完成分别统计。
 
 memleaf 不把每句话都保存为记忆。处理一轮完整的 user + assistant 可见文本时，模型先判断是否存在明确的未来复用价值：
 
@@ -185,7 +185,7 @@ python -m pip install -U memleaf && python -m memleaf install --all
 python -m memleaf install --host claude-code
 ```
 
-可选值：`claude-code`、`codex`、`cursor`、`vscode`（Copilot）、`gemini`、`junie`、`windsurf`（含 Devin Desktop）、`claude-desktop`、`hermes`。加 `--dry-run` 只报告将要修改的内容，不写任何文件。
+可选值：`claude-code`、`codex`、`cursor`、`vscode`（Copilot）、`gemini`、`junie`、`windsurf`（含 Devin Desktop）、`claude-desktop`、`hermes`。加 `--dry-run` 只报告将要修改的内容，不写任何文件；Hermes 原生安装和 Codex `--profile model` 不支持预览，带 `--dry-run` 时直接报错退出、不做任何修改。
 
 - 每个 Agent 各自获得一份本地凭据（`<vault>/_state/host_credentials/<agent>.token`，权限 `0600`），可单独用 `memleaf host-revoke` 撤销；安装即表示信任这些本地 Agent 如实提交可见对话。
 - 只新增或更新名为 `memleaf` 的条目，其他 MCP 服务保持不变；修改前会备份为 `*.memleaf-backup`。不是本安装器创建的 `memleaf` 条目、无法解析的配置文件和符号链接都不会被改动，只报告原因。
@@ -206,7 +206,7 @@ python -m memleaf host-grant --vault /path/to/vault --principal codex --accept-c
 
 `host-grant` 输出 `mcpServers` 的 `command`/`args` 和本地凭据文件路径，不会自动修改 Codex 配置。凭据用于本地授权，是以 `0600` 创建的文件，不是模型 Key；默认路径为 `<vault>/_state/host_credentials/codex.token`，也可通过 `--credential-file` 指定新路径。已有凭据文件不会被覆盖。
 
-默认读写范围为 `global`；需要其他范围时，在创建授权的命令上重复传入 `--read-scope` 和 `--write-scope`。`--accept-caller-asserted` 表示 Owner 信任该客户端如实提交可见对话，不代表 Memleaf 独立验证了用户决定。省略该选项时，应先通过 Owner 确认来源或使用可靠绑定的来源。维护、永久删除等能力需要各自权限和精确审批，详见 [host-v2 合同](docs/host-v2-contract.md)。
+默认读写范围为 `global`；需要其他范围时，在创建授权的命令上重复传入 `--read-scope` 和 `--write-scope`。`--accept-caller-asserted` 表示 Owner 信任该客户端如实提交可见对话，不代表 Memleaf 独立验证了用户决定。省略该选项时，应先通过 Owner 确认来源或使用可靠绑定的来源。维护、永久删除等能力需要各自权限和精确审批，须由 Owner 单独授予。
 
 将输出中的实际 Python、Vault 和凭据绝对路径显式注册到 Codex，例如：
 
@@ -216,7 +216,7 @@ codex mcp add memleaf-host -- /absolute/path/to/python -m memleaf.mcp_server --v
 
 注册后重启或重新连接 Codex MCP。`memleaf-host` 是示例服务名；已有接入应先核对其 profile，避免同时配置两条处理同一来源的路线。Memleaf 不读取或复制 Codex 的模型 Key；推理使用正在运行的宿主模型，并计入该宿主自身的用量。
 
-客户端先调用 `memory_capabilities`，再以 `prepare_memory → memory_work（按需分页 sources/targets）→ submit_memory` 完成保存，仅在保存项的 receipt 中 `applied=true` 且 `settled=true` 时确认已保存。部分成功后只在同一 work 内修正未完成项；I/O 中断用 `resume_memory` 恢复。后续会话使用 `search → read` 读取正式 Markdown。host profile 允许项目等非 `todo` 内容携带行动属性，`assignee` 与 `waiting_on` 分别表示执行人和依赖方；未知事实保持未知，变化字段需来源依据。
+客户端先调用 `memory_capabilities`，再以 `prepare_memory → memory_work（按需分页 sources/targets）→ submit_memory` 完成保存，仅在保存项的 receipt 中 `applied=true` 且 `settled=true` 时确认已保存。部分成功后只在同一 work 内修正未完成项；I/O 中断用 `resume_memory` 恢复。后续会话使用 `search → read` 读取正文。host 可为项目等非 `todo` 内容提交行动属性：`assignee` 表示执行人，`waiting_on` 表示依赖方；当前 work 的 `memory_work(view=targets)` 在 `headers[].fields` 返回依赖方。未知事实保持未知，变化字段需来源依据。
 
 每份 work 默认最多三次被接受的 submit，错误提案也可能消耗预算；这不是三次模型 API 请求额度。换 request ID、连接或重交同一来源不会重置预算。host profile 提供七个 v2 工具、`capture` 和查询工具；客户端需要主动执行闭环，旧 Model Route Hook 不会自动替它处理每轮记忆。
 
@@ -335,7 +335,7 @@ python -m memleaf.mcp_server --vault "$HOME/.memleaf"
 | `rebuild_index` | 重建可重建的本地派生索引 |
 | `stats` | 返回 Vault 计数和诊断统计 |
 
-任务办结与永久遗忘的接口和兼容性见 [生命周期工具](docs/memory-lifecycle-tools.md)；来源时间及本轮比较目标的捕获边界见 [Hermes 来源与比较上下文](docs/hermes-source-comparison-context.md)。
+任务状态与撤回的边界见 [Memory state contract](docs/memory-state-contract.md)。
 
 `search` 的候选只是线索，标题不能单独作为事实依据。受管理检索必须使用同一条检索链的 `retrieval_id` 完成 `search → read`。Hermes/Codex Hook 可直接提供该 token；只有 MCP 的客户端可在第一条 `search` / `list_todos` 省略 token，并使用返回值继续分页和读取。带 cursor 的后续页以及所有 `read` 都不能省略 `retrieval_id`。工具错误、Scope 冲突或读取失败都应如实处理。
 
@@ -384,8 +384,7 @@ compact()             按阈值整理低优先级记忆，需要模型路由
 `capture()` 可接收 `message_id`、`message_revision`、`source_sequence`、
 `previous_message_id`、`source_time` 和可信 `final` 信号。`source_time` 是带时区的
 原消息时间，缺失时保持未知，不会用本地 `captured_at` 冒充。`remember()` 的重试应
-复用同一 `intent_id`；新的明确保留授权使用新 ID。完整合同见
-[`docs/source-work-contract.md`](docs/source-work-contract.md)。
+复用同一 `intent_id`；新的明确保留授权使用新 ID。
 
 离线示例默认使用临时 Vault，不写入 `~/.memleaf`，也不访问网络：
 
@@ -572,7 +571,7 @@ memleaf process --vault /path/to/existing/vault --source hermes --session-id SES
 处理结果只反映可见对话的记忆提炼。若对话中的项目归属或含义仍不确定，
 `coverage_status` 可以为 `partial`；工具执行错误或原文截断本身不再造成提炼漏项。
 `external_evidence_status=disabled` 表示工具证据不属于提炼输入。
-行为、限制、测试协议见 [通用处理说明](docs/general-processing.md)。
+
 
 ### 对话来源边界
 
@@ -584,4 +583,4 @@ memleaf process --vault /path/to/existing/vault --source hermes --session-id SES
 已提交记忆不会自动删除。旧版本已冻结但未完成的计划不会被静默丢弃或重新规划，
 不含新来源边界标记的计划会停止恢复并保留现场，避免越过新的输入约定。
 
-历史 HTTP 失败的受控恢复及 CLI 用法见 [失败任务恢复](docs/failed-run-recovery.md)。
+历史 HTTP 失败可用 `memleaf recover-run --help` 查看受控恢复参数；默认预览，需明确指定 `--apply` 才执行。

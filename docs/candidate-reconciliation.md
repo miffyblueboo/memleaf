@@ -5,7 +5,7 @@ were siblings, not successive complete releases. Both originated from cumulative
 content tree `95284720975c9fdc283817c8608020bbebbbdee1`. The later delivery omitted
 68 test IDs and the corresponding broader closeout changes; the earlier one
 omitted the later 49 update/recovery tests. Neither old package supersedes the
-other. Use the new combined candidate, not a stack of those two patches.
+other. This record describes their reconciliation in the v0.2.65 development tree.
 
 ## Reconciliation decisions
 

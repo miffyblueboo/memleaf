@@ -155,8 +155,9 @@ Malformed validity types raise controlled validation errors. Existing scanning
 can skip the invalid record and keep unrelated records usable; the public integrity envelope reports malformed and conflicting records with
 bounded snapshot validation. Explicit writes need a provably unique target and
 can conservatively block where ordinary reads continue with incomplete diagnostics.
-The public repository does not store test files; package installation and source
-syntax are checked by CI, while semantic acceptance runs in a separate environment.
+The public repository does not store the local test suite. CI checks source syntax,
+package installation and selected deterministic behavior; broader semantic and
+real-host acceptance remain separate.
 
 ## Current revision-target integrity (unreleased)
 
@@ -234,7 +235,7 @@ closed tasks requires `reopen=True`; restoring a retracted assertion requires
 does not fabricate a completion time. A valid assertion cannot have an empty body.
 
 Before IO the exact request, before/after payloads, operation ID, target revision,
-scope registry guard and observation time are frozen in a version-1 journal at
+scope registry guard and observation time are frozen in a version-2 journal at
 `_state/explicit_updates/<canonical-id>.json`. Loading validates the bounded JSON,
 checksum, request whitelist and reconstruction of the same after state. Retry
 uses the original expected revision and identical request. The shared Writer
@@ -246,7 +247,7 @@ After an IO exception, `ExplicitUpdateError.applied` is true, false or unknown;
 `recovery_required` remains true. It is not an assertion that index/settlement
 completed. A matching settled receipt permits zero-model replay/index repair.
 NO_CHANGE does not create history or advance field observation times. Pending
-plans are bounded to 128 per journal kind and 16 MiB aggregate. Damage is kept,
+plans are bounded to 128 per directory and 32 MiB aggregate across the explicit-mutation inventory. Damage is kept,
 not reset. Forget cancels saved payloads before removing the selected records.
 
 ## Exact Forget and dependency-aware maintenance
@@ -259,9 +260,10 @@ identity; even a single merely fuzzy candidate needs confirmation. Old source
 and intent cancellations use logical identity matching, not filename spelling.
 Source keys and opaque operation identifiers are not case-normalized.
 
-A full current/history scan precedes optional retention. Any unresolved explicit,
-incremental or legacy mutation defers the optional pass instead of pruning a
-snapshot it might need. Damaged authority fails with original bytes retained.
+A full current/history scan precedes optional retention. Pending explicit updates
+and retractions protect their identified targets while unrelated groups may be
+maintained. Unresolved incremental or legacy work defers the optional pass when
+its dependencies cannot be isolated. Damaged authority fails with original bytes retained.
 Incomplete scans defer cleanup; source rewrites and pruning recheck each current
 record. This is conservative backpressure, not new automatic data deletion.
 Pending explicit updates/retractions participate in freshness and migration

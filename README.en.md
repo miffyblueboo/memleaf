@@ -4,7 +4,7 @@
 
 [中文](README.md) · [PyPI](https://pypi.org/project/memleaf/) · [GitHub](https://github.com/miffyblueboo/memleaf)
 
-> **Stable release 1.1.0** supports native Hermes integration and host-profile MCP integration for Codex and other supported agents. See the [stability policy](docs/stability.md) for compatibility scope.
+> **Stable release 1.1.0** supports native Hermes integration and host-profile MCP integration for Codex and other supported agents. See the compatibility limits near the end of this README.
 > **Codex can complete the memory workflow with its current host model through `--profile host`, without a separate Memleaf model API key.** A local Owner still configures client identity, permissions and source trust. Clients invoke the tools deliberately; this does not enable automatic memory on every turn.
 > The host profile supports `actionable` independently of content type and structured `waiting_on`, with at most three accepted submits per work by default. Memleaf validates, persists and recovers deterministically.
 > The default `model` profile and native Hermes integration retain their independent Model Route and shared five-request extraction/review budget. Existing interfaces, memories and default entry points remain; no formal Vault migration is required. Antigravity is not supported.
@@ -77,7 +77,7 @@ New requests accept equivalent field representations. Unknown executors remain `
 
 A todo's `due_date` means only the explicit deadline of the todo action; dates describing its subject or desired outcome are not deadlines. Project ownership remains the model's semantic judgement and needs no literal name match. The review stage now keeps the update target chosen by the first pass, so a state change is no longer downgraded into a new memory. Markdown remains the sole source of truth.
 
-**Ten seconds is an extraction performance target, not a failure deadline.** HTTP requests honor `llm.request_timeout` (120 seconds by default). A valid, Core-checked response is not discarded just because processing exceeds ten seconds. Single-pass planning, bounded repair and per-turn commits remain; completion and latency are measured separately. See [extraction latency and timeouts](docs/extraction-latency.md).
+**Ten seconds is an extraction performance target, not a failure deadline.** HTTP requests honor `llm.request_timeout` (120 seconds by default). A valid, Core-checked response is not discarded just because processing exceeds ten seconds. Single-pass planning, bounded repair and per-turn commits remain; completion and latency are measured separately.
 
 memleaf does not save every sentence. When a complete visible user + assistant turn is processed, the model first evaluates whether it has concrete future reuse value:
 
@@ -185,7 +185,7 @@ Use `--host` for a single agent:
 python -m memleaf install --host claude-code
 ```
 
-Values: `claude-code`, `codex`, `cursor`, `vscode` (Copilot), `gemini`, `junie`, `windsurf` (including Devin Desktop), `claude-desktop`, `hermes`. Add `--dry-run` to report the planned changes without writing anything.
+Values: `claude-code`, `codex`, `cursor`, `vscode` (Copilot), `gemini`, `junie`, `windsurf` (including Devin Desktop), `claude-desktop`, `hermes`. Add `--dry-run` to report the planned changes without writing anything; the native Hermes install and Codex `--profile model` have no preview, so `--dry-run` there exits with an error before changing anything.
 
 - Each agent gets its own local credential (`<vault>/_state/host_credentials/<agent>.token`, mode `0600`) that `memleaf host-revoke` can revoke individually; installing means trusting these local agents to submit their visible conversation faithfully.
 - Only an entry named `memleaf` is added or updated; other MCP servers are untouched and the previous file is kept as `*.memleaf-backup`. A `memleaf` entry this installer did not create, an unparsable config file or a symlink is reported and left unchanged.
@@ -206,7 +206,7 @@ python -m memleaf host-grant --vault /path/to/vault --principal codex --accept-c
 
 `host-grant` returns the `mcpServers` command/arguments and a local credential file path; it does not automatically change Codex configuration. The credential binds local authorization, is created with mode `0600`, and is not a model key. Its default path is `<vault>/_state/host_credentials/codex.token`; `--credential-file` can select a new path. Existing credential files are preserved.
 
-Read/write scopes default to `global`. Repeat `--read-scope` and `--write-scope` in the grant command for other scopes. `--accept-caller-asserted` means the Owner trusts the client to report visible conversation accurately; it does not independently verify a user decision. Without that option, use Owner-confirmed or reliably bound sources. Maintenance and permanent deletion require their respective permissions and exact approvals; see the [host-v2 contract](docs/host-v2-contract.md).
+Read/write scopes default to `global`. Repeat `--read-scope` and `--write-scope` in the grant command for other scopes. `--accept-caller-asserted` means the Owner trusts the client to report visible conversation accurately; it does not independently verify a user decision. Without that option, use Owner-confirmed or reliably bound sources. Maintenance and permanent deletion require their respective permissions and exact approvals; the Owner must grant those separately.
 
 Explicitly register the actual Python, Vault and credential absolute paths from the output with Codex, for example:
 
@@ -216,7 +216,7 @@ codex mcp add memleaf-host -- /absolute/path/to/python -m memleaf.mcp_server --v
 
 Restart or reconnect Codex MCP after registration. `memleaf-host` is an example server name; check the profile of any existing connection before configuring two routes to process the same sources. Memleaf does not read or copy Codex model keys. Reasoning uses the running host model and counts toward that host's usage.
 
-Call `memory_capabilities`, then run `prepare_memory → memory_work` (page sources/targets as needed) `→ submit_memory`. Confirm a save only when its receipt has `applied=true` and `settled=true`. Repair only unresolved items in the same work after partial success; use `resume_memory` for interrupted I/O. Later sessions retrieve the committed Markdown with `search → read`. Non-`todo` content, including projects, can carry action fields; `assignee` identifies the executor and `waiting_on` the dependency. Unknown facts remain unknown and field changes require source evidence.
+Call `memory_capabilities`, then run `prepare_memory → memory_work` (page sources/targets as needed) `→ submit_memory`. Confirm a save only when its receipt has `applied=true` and `settled=true`. Repair only unresolved items in the same work after partial success; use `resume_memory` for interrupted I/O. Later sessions retrieve the body with `search → read`. Hosts can submit action fields on projects and other non-`todo` content. `assignee` identifies the executor. For the dependency, read `waiting_on` in the current work’s `memory_work(view=targets)` response under `headers[].fields`. Unknown facts remain unknown and field changes require source evidence.
 
 Each work permits at most three accepted submits by default; invalid proposals can consume an attempt. This is not a three-call model API budget. Changing the request ID or connection, or replaying the same sources, does not reset it. The host profile exposes seven v2 tools, `capture` and query tools. Clients invoke the workflow deliberately; existing Model Route hooks do not automatically process every turn through this profile.
 
@@ -335,7 +335,7 @@ Without `--profile`, the server retains the original `model` profile and the too
 | `rebuild_index` | Rebuild local derived indexes |
 | `stats` | Return Vault counts and diagnostic statistics |
 
-See [Lifecycle tools](docs/memory-lifecycle-tools.md) and [Hermes source and comparison context](docs/hermes-source-comparison-context.md) for operation and capture boundaries.
+See the [memory state contract](docs/memory-state-contract.md) for task state and retraction boundaries.
 
 Search results are clues; a title alone is not a business fact. Managed retrieval must use the same `retrieval_id` for `search → read`. Tool errors, Scope conflicts, retrieval-turn violations, and read page/version errors must be handled as such.
 
@@ -386,7 +386,7 @@ compact()             Compact low-priority memories; requires a model route
 is the timezone-aware original message time; when absent it remains unknown and
 local `captured_at` is never substituted. Retries of one explicit `remember()`
 authorization should reuse its `intent_id`; a new authorization uses a new ID.
-See [`docs/source-work-contract.md`](docs/source-work-contract.md).
+
 
 The offline example uses a temporary Vault by default. It does not write to `~/.memleaf` or access the network:
 
@@ -567,7 +567,7 @@ Dry-run executes the normal processor on a private temporary copy and may call t
 It does not modify the source Vault; concurrent source changes invalidate the preview. There is no apply-preview mode.
 Processing results describe visible-conversation extraction. If project ownership or meaning remains uncertain, `coverage_status=partial` may report unresolved work. Tool execution errors or truncated raw payloads do not create extraction gaps because those payloads are outside the input.
 `external_evidence_status=disabled` means tool evidence is not part of the extraction input.
-See [general processing](docs/general-processing.md) for the protocol, limits and verification boundaries.
+
 
 ### Conversation source boundary
 
@@ -587,4 +587,4 @@ inbox records. Committed memories are not deleted automatically. Frozen operatio
 the conversation-only policy marker are not silently replayed or replanned; they remain
 available for inspection so the new input contract is not bypassed.
 
-Controlled historical HTTP recovery and CLI usage: [failed-run recovery](docs/failed-run-recovery.md).
+For controlled recovery of historical HTTP failures, run `memleaf recover-run --help`; it previews by default and requires `--apply` to execute.
