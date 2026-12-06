@@ -206,7 +206,7 @@ python -m memleaf host-grant --vault /path/to/vault --principal codex --accept-c
 
 `host-grant` 输出 `mcpServers` 的 `command`/`args` 和本地凭据文件路径，不会自动修改 Codex 配置。凭据用于本地授权，是以 `0600` 创建的文件，不是模型 Key；默认路径为 `<vault>/_state/host_credentials/codex.token`，也可通过 `--credential-file` 指定新路径。已有凭据文件不会被覆盖。
 
-默认读写范围为 `global`；需要其他范围时，在创建授权的命令上重复传入 `--read-scope` 和 `--write-scope`。`--accept-caller-asserted` 表示 Owner 信任该客户端如实提交可见对话，不代表 Memleaf 独立验证了用户决定。省略该选项时，应先通过 Owner 确认来源或使用可靠绑定的来源。维护、永久删除等能力需要各自权限和精确审批，
+默认读写范围为 `global`；需要其他范围时，在创建授权的命令上重复传入 `--read-scope` 和 `--write-scope`。`--accept-caller-asserted` 表示 Owner 信任该客户端如实提交可见对话，不代表 Memleaf 独立验证了用户决定。省略该选项时，应先通过 Owner 确认来源或使用可靠绑定的来源。维护、永久删除等能力需要各自权限和精确审批，须由 Owner 单独授予。
 
 将输出中的实际 Python、Vault 和凭据绝对路径显式注册到 Codex，例如：
 
